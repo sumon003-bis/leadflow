@@ -1,0 +1,131 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Entity validations
+    function isValidLead(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.user_id is string && data.user_id.size() <= 128
+        && data.name is string && data.name.size() <= 100
+        && data.email is string && data.email.size() <= 100
+        && data.status is string && data.status.size() <= 50;
+    }
+
+    function isValidCampaign(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.user_id is string && data.user_id.size() <= 128
+        && data.name is string && data.name.size() <= 150
+        && data.status is string && data.status.size() <= 50
+        && data.created_at is string && data.created_at.size() <= 100;
+    }
+
+    function isValidMessage(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.lead_id is string && data.lead_id.size() <= 128
+        && data.campaign_id is string && data.campaign_id.size() <= 128
+        && data.type is string && data.type.size() <= 50
+        && data.subject is string && data.subject.size() <= 200
+        && data.body is string && data.body.size() <= 10000
+        && data.status is string && data.status.size() <= 50;
+    }
+
+    function isValidReply(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.lead_id is string && data.lead_id.size() <= 128
+        && data.sentiment is string && data.sentiment.size() <= 20
+        && data.message is string && data.message.size() <= 10000
+        && data.received_at is string && data.received_at.size() <= 100;
+    }
+
+    function isValidAISettings(data) {
+      return data.business_description is string && data.business_description.size() <= 2000
+        && data.services_offered is string && data.services_offered.size() <= 1000
+        && data.website_url is string && data.website_url.size() <= 200
+        && data.tone_of_voice is string && data.tone_of_voice.size() <= 50;
+    }
+
+    function isValidConnectedSheet(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() <= 200;
+    }
+
+    function isValidWarmupLog(data) {
+      return data.id is string && data.id.size() <= 128
+        && data.timestamp is string && data.timestamp.size() <= 100
+        && data.type is string && data.type.size() <= 100
+        && data.details is string && data.details.size() <= 1000;
+    }
+
+    // Rules for collections
+    match /leads/{leadId} {
+      allow read: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(leadId) && isValidLead(incoming()) && incoming().user_id == request.auth.uid;
+      allow update: if isSignedIn() && isEmailVerified() && isValidId(leadId) && existing().user_id == request.auth.uid && isValidLead(incoming()) && incoming().user_id == request.auth.uid;
+      allow delete: if isSignedIn() && isEmailVerified() && isValidId(leadId) && existing().user_id == request.auth.uid;
+    }
+
+    match /campaigns/{campaignId} {
+      allow read: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(campaignId) && isValidCampaign(incoming()) && incoming().user_id == request.auth.uid;
+      allow update: if isSignedIn() && isEmailVerified() && isValidId(campaignId) && existing().user_id == request.auth.uid && isValidCampaign(incoming()) && incoming().user_id == request.auth.uid;
+      allow delete: if isSignedIn() && isEmailVerified() && isValidId(campaignId) && existing().user_id == request.auth.uid;
+    }
+
+    match /messages/{messageId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(messageId) && isValidMessage(incoming());
+      allow update: if isSignedIn() && isEmailVerified() && isValidId(messageId) && isValidMessage(incoming());
+      allow delete: if isSignedIn() && isEmailVerified() && isValidId(messageId);
+    }
+
+    match /replies/{replyId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(replyId) && isValidReply(incoming());
+      allow update: if isSignedIn() && isEmailVerified() && isValidId(replyId) && isValidReply(incoming());
+      allow delete: if isSignedIn() && isEmailVerified() && isValidId(replyId);
+    }
+
+    match /settings/{userId} {
+      allow read: if isSignedIn() && userId == request.auth.uid;
+      allow create, update: if isSignedIn() && isEmailVerified() && userId == request.auth.uid && isValidAISettings(incoming());
+      allow delete: if isSignedIn() && isEmailVerified() && userId == request.auth.uid;
+    }
+
+    match /connectedSheets/{sheetId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(sheetId) && isValidConnectedSheet(incoming());
+      allow update: if isSignedIn() && isEmailVerified() && isValidId(sheetId) && isValidConnectedSheet(incoming());
+      allow delete: if isSignedIn() && isEmailVerified() && isValidId(sheetId);
+    }
+
+    match /warmupLogs/{logId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(logId) && isValidWarmupLog(incoming());
+      allow update: if isSignedIn() && isEmailVerified() && isValidId(logId) && isValidWarmupLog(incoming());
+      allow delete: if isSignedIn() && isEmailVerified() && isValidId(logId);
+    }
+  }
+}

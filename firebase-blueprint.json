@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "Lead": {
+      "title": "Lead",
+      "description": "Represents a prospective client or sales candidate.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "name": { "type": "string" },
+        "company": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "website": { "type": "string" },
+        "industry": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Contacted", "Replied", "Interested", "Meeting Booked", "Not Interested"]
+        },
+        "ai_analysis": {
+          "type": "object",
+          "properties": {
+            "summary": { "type": "string" },
+            "challenges": { "type": "string" },
+            "observations": { "type": "string" },
+            "opportunities": { "type": "string" }
+          }
+        },
+        "emails": {
+          "type": "object",
+          "properties": {
+            "email1": { "$ref": "#/entities/LeadCampaign" },
+            "followUp1": { "$ref": "#/entities/LeadCampaign" },
+            "followUp2": { "$ref": "#/entities/LeadCampaign" },
+            "followUp3": { "$ref": "#/entities/LeadCampaign" }
+          }
+        },
+        "last_contact_date": { "type": "string" },
+        "reply_status": { "type": "string" },
+        "google_doc_url": { "type": "string" },
+        "workspace_sheet_row": { "type": "integer" },
+        "campaign_state": {
+          "type": "string",
+          "enum": ["Unstarted", "Running", "Paused", "Stopped"]
+        },
+        "thread_id": { "type": "string" }
+      },
+      "required": ["id", "user_id", "name", "email", "status"]
+    },
+    "LeadCampaign": {
+      "title": "LeadCampaign",
+      "description": "Email subject and body text for an outreach stage.",
+      "type": "object",
+      "properties": {
+        "subject": { "type": "string" },
+        "body": { "type": "string" }
+      },
+      "required": ["subject", "body"]
+    },
+    "Campaign": {
+      "title": "Campaign",
+      "description": "Represents an outreach campaign.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "name": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Paused", "Completed"]
+        },
+        "leads_count": { "type": "integer" },
+        "sent_count": { "type": "integer" },
+        "reply_count": { "type": "integer" },
+        "created_at": { "type": "string" }
+      },
+      "required": ["id", "user_id", "name", "status", "created_at"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A scheduled or sent email message for outreach.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "lead_id": { "type": "string" },
+        "campaign_id": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["initial", "followup1", "followup2", "followup3"]
+        },
+        "subject": { "type": "string" },
+        "body": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "scheduled", "sent", "failed", "paused"]
+        },
+        "scheduled_at": { "type": "string" },
+        "sent_at": { "type": "string" },
+        "thread_id": { "type": "string" }
+      },
+      "required": ["id", "lead_id", "campaign_id", "type", "subject", "body", "status"]
+    },
+    "Reply": {
+      "title": "Reply",
+      "description": "An incoming reply recorded from GMail.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "lead_id": { "type": "string" },
+        "sentiment": {
+          "type": "string",
+          "enum": ["positive", "negative", "neutral"]
+        },
+        "message": { "type": "string" },
+        "received_at": { "type": "string" },
+        "subject": { "type": "string" }
+      },
+      "required": ["id", "lead_id", "sentiment", "message", "received_at"]
+    },
+    "AISettings": {
+      "title": "AISettings",
+      "description": "User specific or global settings for AI sequences.",
+      "type": "object",
+      "properties": {
+        "business_description": { "type": "string" },
+        "services_offered": { "type": "string" },
+        "website_url": { "type": "string" },
+        "tone_of_voice": {
+          "type": "string",
+          "enum": ["Professional", "Friendly", "Formal", "Direct"]
+        },
+        "warmup_enabled": { "type": "boolean" },
+        "warmup_frequency": {
+          "type": "string",
+          "enum": ["Low", "Medium", "High"]
+        }
+      },
+      "required": ["business_description", "services_offered", "website_url", "tone_of_voice"]
+    },
+    "ConnectedSheet": {
+      "title": "ConnectedSheet",
+      "description": "A Google sheet connected and automatically synced.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "owner": { "type": "string" },
+        "modifiedTime": { "type": "string" },
+        "rowsCount": { "type": "integer" },
+        "tabsCount": { "type": "integer" },
+        "status": { "type": "string" },
+        "autoSync": { "type": "string" },
+        "lastSyncedAt": { "type": "string" },
+        "webViewLink": { "type": "string" },
+        "isReal": { "type": "boolean" }
+      },
+      "required": ["id", "name"]
+    },
+    "WarmupLog": {
+      "title": "WarmupLog",
+      "description": "Audit log for email warmup operations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "type": { "type": "string" },
+        "details": { "type": "string" },
+        "recipient": { "type": "string" },
+        "status": { "type": "string" }
+      },
+      "required": ["id", "timestamp", "type", "details"]
+    }
+  },
+  "firestore": {
+    "leads/{leadId}": {
+      "schema": "Lead",
+      "description": "Outreach lead CRM profiles."
+    },
+    "campaigns/{campaignId}": {
+      "schema": "Campaign",
+      "description": "Sales campaigns definitions."
+    },
+    "messages/{messageId}": {
+      "schema": "Message",
+      "description": "Outreach stage message logs."
+    },
+    "replies/{replyId}": {
+      "schema": "Reply",
+      "description": "Inbox reply logs fetched."
+    },
+    "settings/{userId}": {
+      "schema": "AISettings",
+      "description": "User custom settings configurations."
+    },
+    "connectedSheets/{sheetId}": {
+      "schema": "ConnectedSheet",
+      "description": "Spreadsheet structures registered."
+    },
+    "warmupLogs/{logId}": {
+      "schema": "WarmupLog",
+      "description": "System warmup logs audit feed."
+    }
+  }
+}

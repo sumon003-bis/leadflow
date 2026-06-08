@@ -4,6 +4,8 @@ import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
+import { initializeApp as initFirebaseApp } from "firebase/app";
+import { getFirestore as initFirestore, doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore";
 
 dotenv.config();
 
@@ -147,6 +149,23 @@ let dbState: DBStructure = {
   warmup_logs: []
 };
 
+// Initialize Firebase on the server backend
+let firebaseApp: any = null;
+let fbDb: any = null;
+
+try {
+  const firebaseConfigPath = path.join(process.cwd(), "firebase-applet-config.json");
+  if (fs.existsSync(firebaseConfigPath)) {
+    const configContent = fs.readFileSync(firebaseConfigPath, "utf-8");
+    const firebaseConfig = JSON.parse(configContent);
+    firebaseApp = initFirebaseApp(firebaseConfig);
+    fbDb = initFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
+    console.log("Firebase initialized successfully on LeadFlow AI Backend");
+  }
+} catch (err: any) {
+  console.error("Firebase startup initialization error on backend:", err.message);
+}
+
 // Check and load from DB
 function readDatabase() {
   try {
@@ -207,6 +226,127 @@ function readDatabase() {
   }
 }
 
+// Asynchronous background Firestore state synchronization
+async function syncDatabaseFromFirestore() {
+  if (!fbDb) return;
+  console.log("Syncing database state from Firestore cloud...");
+  try {
+    // 1. Leads
+    const leadsSnap = await getDocs(collection(fbDb, "leads"));
+    if (!leadsSnap.empty) {
+      const fetchedLeads: any[] = [];
+      leadsSnap.forEach((docSnap) => {
+        fetchedLeads.push(docSnap.data());
+      });
+      dbState.leads = fetchedLeads;
+    } else {
+      // Seed Firestore with existing default leads
+      for (const lead of dbState.leads) {
+        await setDoc(doc(fbDb, "leads", lead.id), lead);
+      }
+    }
+
+    // 2. Campaigns
+    const campaignsSnap = await getDocs(collection(fbDb, "campaigns"));
+    if (!campaignsSnap.empty) {
+      const fetchedCampaigns: any[] = [];
+      campaignsSnap.forEach((docSnap) => {
+        fetchedCampaigns.push(docSnap.data());
+      });
+      dbState.campaigns = fetchedCampaigns;
+    } else {
+      for (const camp of dbState.campaigns) {
+        await setDoc(doc(fbDb, "campaigns", camp.id), camp);
+      }
+    }
+
+    // 3. Messages
+    const messagesSnap = await getDocs(collection(fbDb, "messages"));
+    if (!messagesSnap.empty) {
+      const fetchedMessages: any[] = [];
+      messagesSnap.forEach((docSnap) => {
+        fetchedMessages.push(docSnap.data());
+      });
+      dbState.messages = fetchedMessages;
+    } else {
+      for (const msg of dbState.messages) {
+        await setDoc(doc(fbDb, "messages", msg.id), msg);
+      }
+    }
+
+    // 4. Replies
+    const repliesSnap = await getDocs(collection(fbDb, "replies"));
+    if (!repliesSnap.empty) {
+      const fetchedReplies: any[] = [];
+      repliesSnap.forEach((docSnap) => {
+        fetchedReplies.push(docSnap.data());
+      });
+      dbState.replies = fetchedReplies;
+    } else {
+      for (const rep of dbState.replies) {
+        await setDoc(doc(fbDb, "replies", rep.id), rep);
+      }
+    }
+
+    // 5. Settings
+    const settingsSnap = await getDoc(doc(fbDb, "settings", "global"));
+    if (settingsSnap.exists()) {
+      dbState.settings = settingsSnap.data() as any;
+    } else {
+      await setDoc(doc(fbDb, "settings", "global"), dbState.settings);
+    }
+
+    // 6. Connected Sheets
+    const sheetsSnap = await getDocs(collection(fbDb, "connectedSheets"));
+    if (!sheetsSnap.empty) {
+      const fetchedSheets: any[] = [];
+      sheetsSnap.forEach((docSnap) => {
+        fetchedSheets.push(docSnap.data());
+      });
+      dbState.connectedSheets = fetchedSheets;
+    } else if (dbState.connectedSheets && dbState.connectedSheets.length > 0) {
+      for (const sheet of dbState.connectedSheets) {
+        await setDoc(doc(fbDb, "connectedSheets", sheet.id), sheet);
+      }
+    }
+
+    console.log("Firestore cloud database state synchronized loaded green!");
+  } catch (err: any) {
+    console.error("Failed to sync database state from Firestore:", err.message);
+  }
+}
+
+async function saveDatabaseToFirestore() {
+  if (!fbDb) return;
+  try {
+    for (const lead of dbState.leads) {
+      await setDoc(doc(fbDb, "leads", lead.id), lead);
+    }
+    for (const camp of dbState.campaigns) {
+      await setDoc(doc(fbDb, "campaigns", camp.id), camp);
+    }
+    for (const msg of dbState.messages) {
+      await setDoc(doc(fbDb, "messages", msg.id), msg);
+    }
+    for (const rep of dbState.replies) {
+      await setDoc(doc(fbDb, "replies", rep.id), rep);
+    }
+    await setDoc(doc(fbDb, "settings", "global"), dbState.settings);
+    if (dbState.connectedSheets) {
+      for (const sheet of dbState.connectedSheets) {
+        await setDoc(doc(fbDb, "connectedSheets", sheet.id), sheet);
+      }
+    }
+    if (dbState.warmup_logs) {
+      for (const log of dbState.warmup_logs) {
+        await setDoc(doc(fbDb, "warmupLogs", log.id || `log-${Date.now()}`), log);
+      }
+    }
+  } catch (err: any) {
+    console.error("Asynchronous save database error on Firestore persistence layer:", err.message);
+  }
+}
+
 function writeDatabase() {
   try {
     const parentDir = path.dirname(DB_FILE);
@@ -214,12 +354,16 @@ function writeDatabase() {
       fs.mkdirSync(parentDir, { recursive: true });
     }
     fs.writeFileSync(DB_FILE, JSON.stringify(dbState, null, 2), "utf-8");
+    
+    // Parallelized cloud backup
+    saveDatabaseToFirestore();
   } catch (err) {
     console.error("Failed to persist database state error: ", err);
   }
 }
 
 readDatabase();
+syncDatabaseFromFirestore();
 
 // --- Authentication & Sessions ---
 let currentSessionToken: string | null = null;

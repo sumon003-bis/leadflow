@@ -3,6 +3,7 @@
   "appId": "1:493925464295:web:54d61e0b0311cd6252ca42",
   "apiKey": "AIzaSyAiEcN6MPgL_pk2jtBPSOLuG684ZoJ7MBI",
   "authDomain": "nodal-polymer-98kj5.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-eb3b5232-f8fb-46fb-9276-c7c069d5d5d1",
   "storageBucket": "nodal-polymer-98kj5.firebasestorage.app",
   "messagingSenderId": "493925464295",
   "measurementId": ""
