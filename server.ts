@@ -226,13 +226,23 @@ function readDatabase() {
   }
 }
 
+// Helper to protect database operations against network hangs or offline environments
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number = 2500): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("Firebase query operation timeout")), timeoutMs)
+    )
+  ]);
+}
+
 // Asynchronous background Firestore state synchronization
 async function syncDatabaseFromFirestore() {
   if (!fbDb) return;
-  console.log("Syncing database state from Firestore cloud...");
+  console.log("Syncing database state from Firestore cloud with timeout protection...");
   try {
     // 1. Leads
-    const leadsSnap = await getDocs(collection(fbDb, "leads"));
+    const leadsSnap = await withTimeout(getDocs(collection(fbDb, "leads")));
     if (!leadsSnap.empty) {
       const fetchedLeads: any[] = [];
       leadsSnap.forEach((docSnap) => {
@@ -240,14 +250,15 @@ async function syncDatabaseFromFirestore() {
       });
       dbState.leads = fetchedLeads;
     } else {
-      // Seed Firestore with existing default leads
-      for (const lead of dbState.leads) {
-        await setDoc(doc(fbDb, "leads", lead.id), lead);
-      }
+      // Seed Firestore with existing default leads in parallel
+      const seedPromises = dbState.leads.map(lead =>
+        withTimeout(setDoc(doc(fbDb, "leads", lead.id), lead))
+      );
+      await Promise.all(seedPromises);
     }
 
     // 2. Campaigns
-    const campaignsSnap = await getDocs(collection(fbDb, "campaigns"));
+    const campaignsSnap = await withTimeout(getDocs(collection(fbDb, "campaigns")));
     if (!campaignsSnap.empty) {
       const fetchedCampaigns: any[] = [];
       campaignsSnap.forEach((docSnap) => {
@@ -255,13 +266,14 @@ async function syncDatabaseFromFirestore() {
       });
       dbState.campaigns = fetchedCampaigns;
     } else {
-      for (const camp of dbState.campaigns) {
-        await setDoc(doc(fbDb, "campaigns", camp.id), camp);
-      }
+      const seedPromises = dbState.campaigns.map(camp =>
+        withTimeout(setDoc(doc(fbDb, "campaigns", camp.id), camp))
+      );
+      await Promise.all(seedPromises);
     }
 
     // 3. Messages
-    const messagesSnap = await getDocs(collection(fbDb, "messages"));
+    const messagesSnap = await withTimeout(getDocs(collection(fbDb, "messages")));
     if (!messagesSnap.empty) {
       const fetchedMessages: any[] = [];
       messagesSnap.forEach((docSnap) => {
@@ -269,13 +281,14 @@ async function syncDatabaseFromFirestore() {
       });
       dbState.messages = fetchedMessages;
     } else {
-      for (const msg of dbState.messages) {
-        await setDoc(doc(fbDb, "messages", msg.id), msg);
-      }
+      const seedPromises = dbState.messages.map(msg =>
+        withTimeout(setDoc(doc(fbDb, "messages", msg.id), msg))
+      );
+      await Promise.all(seedPromises);
     }
 
     // 4. Replies
-    const repliesSnap = await getDocs(collection(fbDb, "replies"));
+    const repliesSnap = await withTimeout(getDocs(collection(fbDb, "replies")));
     if (!repliesSnap.empty) {
       const fetchedReplies: any[] = [];
       repliesSnap.forEach((docSnap) => {
@@ -283,21 +296,22 @@ async function syncDatabaseFromFirestore() {
       });
       dbState.replies = fetchedReplies;
     } else {
-      for (const rep of dbState.replies) {
-        await setDoc(doc(fbDb, "replies", rep.id), rep);
-      }
+      const seedPromises = dbState.replies.map(rep =>
+        withTimeout(setDoc(doc(fbDb, "replies", rep.id), rep))
+      );
+      await Promise.all(seedPromises);
     }
 
     // 5. Settings
-    const settingsSnap = await getDoc(doc(fbDb, "settings", "global"));
+    const settingsSnap = await withTimeout(getDoc(doc(fbDb, "settings", "global")));
     if (settingsSnap.exists()) {
       dbState.settings = settingsSnap.data() as any;
     } else {
-      await setDoc(doc(fbDb, "settings", "global"), dbState.settings);
+      await withTimeout(setDoc(doc(fbDb, "settings", "global"), dbState.settings));
     }
 
     // 6. Connected Sheets
-    const sheetsSnap = await getDocs(collection(fbDb, "connectedSheets"));
+    const sheetsSnap = await withTimeout(getDocs(collection(fbDb, "connectedSheets")));
     if (!sheetsSnap.empty) {
       const fetchedSheets: any[] = [];
       sheetsSnap.forEach((docSnap) => {
@@ -305,45 +319,53 @@ async function syncDatabaseFromFirestore() {
       });
       dbState.connectedSheets = fetchedSheets;
     } else if (dbState.connectedSheets && dbState.connectedSheets.length > 0) {
-      for (const sheet of dbState.connectedSheets) {
-        await setDoc(doc(fbDb, "connectedSheets", sheet.id), sheet);
-      }
+      const seedPromises = dbState.connectedSheets.map(sheet =>
+        withTimeout(setDoc(doc(fbDb, "connectedSheets", sheet.id), sheet))
+      );
+      await Promise.all(seedPromises);
     }
 
-    console.log("Firestore cloud database state synchronized loaded green!");
+    console.log("Firestore cloud database state successfully synchronized!");
   } catch (err: any) {
-    console.error("Failed to sync database state from Firestore:", err.message);
+    console.warn("Firestore sync timed out or was bypassed on backend startup. Using local database cache (db.json). Reason:", err.message);
   }
 }
 
 async function saveDatabaseToFirestore() {
   if (!fbDb) return;
   try {
+    const backupPromises: Promise<any>[] = [];
+
     for (const lead of dbState.leads) {
-      await setDoc(doc(fbDb, "leads", lead.id), lead);
+      backupPromises.push(withTimeout(setDoc(doc(fbDb, "leads", lead.id), lead)));
     }
     for (const camp of dbState.campaigns) {
-      await setDoc(doc(fbDb, "campaigns", camp.id), camp);
+      backupPromises.push(withTimeout(setDoc(doc(fbDb, "campaigns", camp.id), camp)));
     }
     for (const msg of dbState.messages) {
-      await setDoc(doc(fbDb, "messages", msg.id), msg);
+      backupPromises.push(withTimeout(setDoc(doc(fbDb, "messages", msg.id), msg)));
     }
     for (const rep of dbState.replies) {
-      await setDoc(doc(fbDb, "replies", rep.id), rep);
+      backupPromises.push(withTimeout(setDoc(doc(fbDb, "replies", rep.id), rep)));
     }
-    await setDoc(doc(fbDb, "settings", "global"), dbState.settings);
+    
+    backupPromises.push(withTimeout(setDoc(doc(fbDb, "settings", "global"), dbState.settings)));
+
     if (dbState.connectedSheets) {
       for (const sheet of dbState.connectedSheets) {
-        await setDoc(doc(fbDb, "connectedSheets", sheet.id), sheet);
+        backupPromises.push(withTimeout(setDoc(doc(fbDb, "connectedSheets", sheet.id), sheet)));
       }
     }
     if (dbState.warmup_logs) {
       for (const log of dbState.warmup_logs) {
-        await setDoc(doc(fbDb, "warmupLogs", log.id || `log-${Date.now()}`), log);
+        backupPromises.push(withTimeout(setDoc(doc(fbDb, "warmupLogs", log.id || `log-${Date.now()}`), log)));
       }
     }
+
+    await Promise.all(backupPromises);
+    console.log("Firestore backup successful.");
   } catch (err: any) {
-    console.error("Asynchronous save database error on Firestore persistence layer:", err.message);
+    console.warn("Asynchronous Firestore cloud backup timed out or failed. Local data preserved in db.json:", err.message);
   }
 }
 
@@ -355,7 +377,7 @@ function writeDatabase() {
     }
     fs.writeFileSync(DB_FILE, JSON.stringify(dbState, null, 2), "utf-8");
     
-    // Parallelized cloud backup
+    // Parallelized cloud backup with robust non-blocking timeout
     saveDatabaseToFirestore();
   } catch (err) {
     console.error("Failed to persist database state error: ", err);
