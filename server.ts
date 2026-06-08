@@ -5,7 +5,7 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import dotenv from "dotenv";
 import { initializeApp as initFirebaseApp } from "firebase/app";
-import { getFirestore as initFirestore, doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore";
+import { initializeFirestore, doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore";
 
 dotenv.config();
 
@@ -159,7 +159,7 @@ try {
     const configContent = fs.readFileSync(firebaseConfigPath, "utf-8");
     const firebaseConfig = JSON.parse(configContent);
     firebaseApp = initFirebaseApp(firebaseConfig);
-    fbDb = initFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
+    fbDb = initializeFirestore(firebaseApp, { experimentalForceLongPolling: true }, firebaseConfig.firestoreDatabaseId);
     console.log("Firebase initialized successfully on LeadFlow AI Backend");
   }
 } catch (err: any) {
